@@ -77,6 +77,12 @@ def run_numba_threads(tasks, workers):
         return list(ex.map(numba_task, tasks))
 
 
+def run_numpy_threads(tasks, workers):
+    """numpy в потоках: тяжёлые операции numpy идут в C без GIL."""
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        return list(ex.map(monte_carlo_pi_numpy, tasks))
+
+
 def run_numba_prange(tasks):
     seeds = np.array([s for _, s in tasks], dtype=np.int64)
     return list(mc_numba_prange(tasks[0][0], seeds))
@@ -151,12 +157,16 @@ def main():
     res = [measure("Python, один поток", run_sync, points, repeats),
            measure("numpy, один поток",
                    lambda t: run_sync(t, monte_carlo_pi_numpy), points, repeats),
-           measure("Numba, один поток",
+           ]
+    for p in counts[1:]:
+        res.append(measure(f"numpy + потоки, p={p}",
+                           lambda t: run_numpy_threads(t, p), points, repeats))
+    res += [measure("Numba, один поток",
                    lambda t: run_sync(t, numba_task), points, repeats)]
     for p in counts[1:]:
         res.append(measure(f"Numba + потоки, p={p}",
                            lambda t: run_numba_threads(t, p), points, repeats))
-    for p in counts[1:]:
+    for p in counts:
         numba.set_num_threads(p)
         res.append(measure(f"Numba prange, p={p}", run_numba_prange,
                            points, repeats))
@@ -167,19 +177,24 @@ def main():
                                lambda t: pool.map(numba_task, t, chunksize=1),
                                points, repeats))
 
-    base, nb = res[0]["mean"], res[2]["mean"]
+    base = res[0]["mean"]
+    own = {"Python": base}                  # однопоточная версия каждого семейства
+    for r in res:
+        fam = r["name"].split()[0]
+        if "один поток" in r["name"]:
+            own[fam] = r["mean"]
     print(f"{'Вариант':24}{'Сред.':>8}{'Мед.':>8}{'σ':>8}{'Мин.':>8}{'Макс.':>8}"
-          f"{'K_py':>8}{'K_nb':>7}{'E':>6}{'pi':>9}")
+          f"{'K_py':>8}{'K_св':>7}{'E':>6}{'pi':>9}")
     for r in res:
         p = int(r["name"].split("p=")[1]) if "p=" in r["name"] else 1
-        k_nb = nb / r["mean"]
-        e = f"{k_nb / p:6.2f}" if p > 1 else "     -"
+        k_own = own[r["name"].split()[0]] / r["mean"]
+        e = f"{k_own / p:6.2f}" if p > 1 else "     -"
         print(f"{r['name']:24}{r['mean']:8.4f}{r['median']:8.4f}{r['sd']:8.4f}"
               f"{r['min']:8.4f}{r['max']:8.4f}{base / r['mean']:8.1f}"
-              f"{k_nb:7.2f}{e}{r['pi']:9.5f}")
+              f"{k_own:7.2f}{e}{r['pi']:9.5f}")
     print(f"\nВремя в секундах на {TASKS} задач. K_py — ускорение относительно "
-          f"чистого Python, K_nb — относительно Numba в одном потоке, "
-          f"E = K_nb/p. Точное pi = {math.pi:.5f}")
+          f"чистого Python, K_св — относительно однопоточной версии того же "
+          f"семейства (numpy/Numba), E = K_св/p. Точное pi = {math.pi:.5f}")
 
 
 if __name__ == "__main__":       # обязательно для multiprocessing на macOS
