@@ -90,10 +90,15 @@ def main():
     points = int(sys.argv[1]) if len(sys.argv) > 1 else POINTS
     repeats = int(sys.argv[2]) if len(sys.argv) > 2 else REPEATS
     cores = os.cpu_count()
+    try:
+        import psutil
+        physical = psutil.cpu_count(logical=False)
+    except ImportError:
+        physical = "неизвестно (нет psutil)"
     gil = getattr(sys, "_is_gil_enabled", lambda: True)()
 
     print(f"Платформа: {platform.system()} {platform.machine()}, "
-          f"Python {platform.python_version()}, ядер: {cores}, GIL включён: {gil}")
+          f"Python {platform.python_version()}, логических ядер: {cores}, физических: {physical}, GIL включён: {gil}")
     print(f"Задач за замер: {TASKS}; точек в задаче: {points:_}; "
           f"повторов: {repeats}\n".replace("_", " "))
 
@@ -101,8 +106,9 @@ def main():
     results.append(measure(f"Потоки ({TASKS})",
                            lambda t: run_threads(t, TASKS), points, repeats))
 
-    # Пулы процессов: от 2 до числа ядер (не больше числа задач).
-    counts = sorted({p for p in (2, 4, cores) if 2 <= p <= min(cores, TASKS)})
+    # Пулы процессов: p = 1, 2, 5, 10 — делители числа задач, чтобы задачи
+    # делились между процессами поровну (без «хвоста» в последней волне).
+    counts = sorted({p for p in (1, 2, 5, 10) if p <= min(cores, TASKS)})
     for p in counts:
         with Pool(processes=p) as pool:          # пул создаётся один раз
             results.append(measure(f"Процессы (Pool, p={p})",
