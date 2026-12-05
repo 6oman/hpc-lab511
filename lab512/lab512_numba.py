@@ -180,14 +180,14 @@ def main():
     base = res[0]["mean"]
     own = {"Python": base}                  # однопоточная версия каждого семейства
     for r in res:
-        fam = r["name"].split()[0]
+        fam = r["name"].split()[0].rstrip(",")
         if "один поток" in r["name"]:
             own[fam] = r["mean"]
     print(f"{'Вариант':24}{'Сред.':>8}{'Мед.':>8}{'σ':>8}{'Мин.':>8}{'Макс.':>8}"
           f"{'K_py':>8}{'K_св':>7}{'E':>6}{'pi':>9}")
     for r in res:
         p = int(r["name"].split("p=")[1]) if "p=" in r["name"] else 1
-        k_own = own[r["name"].split()[0]] / r["mean"]
+        k_own = own[r["name"].split()[0].rstrip(",")] / r["mean"]
         e = f"{k_own / p:6.2f}" if p > 1 else "     -"
         print(f"{r['name']:24}{r['mean']:8.4f}{r['median']:8.4f}{r['sd']:8.4f}"
               f"{r['min']:8.4f}{r['max']:8.4f}{base / r['mean']:8.1f}"
